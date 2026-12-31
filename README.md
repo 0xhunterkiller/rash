@@ -73,6 +73,13 @@ logfilepath = "/var/log/rash.log"  # audit log (put it in a root-owned dir)
 env = [                            # env var NAMES to forward to the child
   "HOME",
 ]
+
+[limits]                           # optional; these are the defaults. 0 = no limit
+timeout_seconds = 60               # wall clock; the command's process group is killed after this
+max_procs = 64                     # RLIMIT_NPROC (counts all of sysuser's processes)
+cpu_seconds = 30                   # RLIMIT_CPU
+memory_mb = 1024                   # RLIMIT_AS
+file_size_mb = 100                 # RLIMIT_FSIZE (largest file the command may write)
 ```
 
 Notes:
@@ -121,8 +128,10 @@ itself exits with one of those values is indistinguishable from `rash`'s.
   never the object.
 - **No isolation yet.** No namespaces or seccomp — a permitted command has the
   user's full view of the filesystem, network, and processes.
-- **No resource limits or timeout.** A permitted command can spin CPU, exhaust
-  memory, or hang the parent.
+- **Limits stop at the process group.** Resource limits and a timeout are on by
+  default, and anything left in the command's process group is killed when it
+  exits. A child that calls `setsid` leaves the group and survives; the PID
+  namespace milestone closes this.
 - **Environment values pass through.** `env` forwards caller-set *values*; a
   bad entry can influence a whitelisted interpreter.
 - **Audit-log line injection.** A crafted (denied) command name containing a

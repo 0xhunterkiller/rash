@@ -116,6 +116,43 @@ void _rashconf_pop_logfilepath(conf *config, toml_result_t result)
     }
 }
 
+static long _rashconf_limit(toml_datum_t limits, const char *key, long fallback, bool *bad)
+{
+    toml_datum_t v = toml_get(limits, key);
+    if (v.type == TOML_UNKNOWN)
+        return fallback;
+    if (v.type != TOML_INT64 || v.u.int64 < 0)
+    {
+        *bad = true;
+        return fallback;
+    }
+    return (long)v.u.int64;
+}
+
+// Defaults are on (fail safe): a config without [limits] still gets bounded children.
+bool _rashconf_pop_limits(conf *config, toml_result_t result)
+{
+    config->timeout_seconds = 60;
+    config->max_procs = 64;
+    config->cpu_seconds = 30;
+    config->memory_mb = 1024;
+    config->file_size_mb = 100;
+
+    toml_datum_t limits = toml_get(result.toptab, "limits");
+    if (limits.type == TOML_UNKNOWN)
+        return true;
+    if (limits.type != TOML_TABLE)
+        return false;
+
+    bool bad = false;
+    config->timeout_seconds = _rashconf_limit(limits, "timeout_seconds", config->timeout_seconds, &bad);
+    config->max_procs = _rashconf_limit(limits, "max_procs", config->max_procs, &bad);
+    config->cpu_seconds = _rashconf_limit(limits, "cpu_seconds", config->cpu_seconds, &bad);
+    config->memory_mb = _rashconf_limit(limits, "memory_mb", config->memory_mb, &bad);
+    config->file_size_mb = _rashconf_limit(limits, "file_size_mb", config->file_size_mb, &bad);
+    return !bad;
+}
+
 conf parse_config(char *configfilepath)
 {
     conf rash_config = {0};
@@ -150,6 +187,13 @@ conf parse_config(char *configfilepath)
 
     // Get LogFilePath
     _rashconf_pop_logfilepath(&rash_config, result);
+
+    // Get Limits
+    if (!_rashconf_pop_limits(&rash_config, result))
+    {
+        rash_config.parse_success = false;
+        strcpy(rash_config.parser_feedback, "[limits] must be a table of non-negative integers");
+    }
 
     toml_free(result);
     return rash_config;

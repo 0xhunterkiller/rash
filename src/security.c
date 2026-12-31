@@ -6,6 +6,33 @@
 #include <sys/types.h>
 #include <unistd.h>
 #include <string.h>
+#include <sys/resource.h>
+
+static int _set_limit(int resource, long value)
+{
+    if (value <= 0)
+        return 0;
+    struct rlimit rl = {.rlim_cur = (rlim_t)value, .rlim_max = (rlim_t)value};
+    return setrlimit(resource, &rl);
+}
+
+// Runs in the child, before exec. Hard limits are set too, so the command can't raise them back.
+int apply_limits(const conf *config)
+{
+    const long MB = 1024L * 1024L;
+    if (_set_limit(RLIMIT_NPROC, config->max_procs) < 0)
+        return -1;
+    if (_set_limit(RLIMIT_CPU, config->cpu_seconds) < 0)
+        return -1;
+    if (_set_limit(RLIMIT_AS, config->memory_mb * MB) < 0)
+        return -1;
+    if (_set_limit(RLIMIT_FSIZE, config->file_size_mb * MB) < 0)
+        return -1;
+    struct rlimit nocore = {0, 0}; // no core dumps: they could leak memory contents to disk
+    if (setrlimit(RLIMIT_CORE, &nocore) < 0)
+        return -1;
+    return 0;
+}
 
 void setenvforchild(int env_count, char **env_names, char **env_values)
 {

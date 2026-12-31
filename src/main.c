@@ -7,6 +7,8 @@
 #include <sys/types.h>
 #include <fcntl.h>
 #include <sched.h>
+#include <signal.h>
+#include <time.h>
 #include "config.h"
 #include "security.h"
 #include "logging.h"
@@ -21,6 +23,13 @@ int rashproc(void *arg)
 {
     conf *rash_config = (conf *)arg;
 
+    // own process group, so a timeout can kill the command and everything it forked
+    if (setpgid(0, 0) < 0 || apply_limits(rash_config) < 0)
+    {
+        perror("rash: could not apply limits");
+        exit(RASH_EXIT_FAILURE);
+    }
+
     environ = NULL;
     setenvforchild(rash_config->env_count, rash_config->env_names, rash_config->env_values);
     if (rash_config->path != NULL)
@@ -34,6 +43,34 @@ int rashproc(void *arg)
     }
     perror("rash");
     exit(errno == ENOENT ? 127 : 126);
+}
+
+// Wait for the child, killing its whole process group once the timeout passes.
+// Returns waitpid's result; *timed_out is set if rash had to kill it.
+static pid_t wait_with_timeout(pid_t child, int *status, long timeout_seconds, int *timed_out)
+{
+    *timed_out = 0;
+    if (timeout_seconds <= 0)
+        return waitpid(child, status, 0);
+
+    struct timespec start, now, tick = {0, 10 * 1000 * 1000}; // poll every 10ms
+    clock_gettime(CLOCK_MONOTONIC, &start);
+    const long long limit_ns = (long long)timeout_seconds * 1000000000LL;
+    for (;;)
+    {
+        pid_t r = waitpid(child, status, WNOHANG);
+        if (r != 0)
+            return r;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        long long elapsed_ns = (now.tv_sec - start.tv_sec) * 1000000000LL + (now.tv_nsec - start.tv_nsec);
+        if (elapsed_ns >= limit_ns)
+        {
+            *timed_out = 1;
+            kill(-child, SIGKILL);
+            return waitpid(child, status, 0);
+        }
+        nanosleep(&tick, NULL);
+    }
 }
 
 int main(int argc, char *argv[])
@@ -121,14 +158,21 @@ int main(int argc, char *argv[])
         goto clear_all;
     }
 
+    // also set the group from the parent side, so a kill can't race the child's setpgid
+    setpgid(childpid, childpid);
+
     // handle exit
-    if (waitpid(childpid, &status, 0) == -1)
+    int timed_out = 0;
+    if (wait_with_timeout(childpid, &status, rash_config.timeout_seconds, &timed_out) == -1)
     {
         write_log(log, "waitpid failed");
         perror("rash");
         fprintf(stderr, "waitpid failed\n");
         goto clear_all;
     }
+
+    // nothing the command started may outlive it: reap stragglers left in its process group
+    kill(-childpid, SIGKILL);
 
     if (WIFEXITED(status))
     {
@@ -140,7 +184,13 @@ int main(int argc, char *argv[])
     }
     else
     {
-        retval = EXIT_FAILURE; // catch all
+        retval = RASH_EXIT_FAILURE; // catch all: rash couldn't tell what happened
+    }
+
+    if (timed_out)
+    {
+        fprintf(stderr, "rash: command timed out after %lds and was killed\n", rash_config.timeout_seconds);
+        write_log(log, "timed out after %lds: %s", rash_config.timeout_seconds, argv[1]);
     }
 
     write_log(log, "ran %s with exit status %d", argv[1], retval);
