@@ -17,18 +17,17 @@ It runs as that same user and holds no privilege of its own (it is not setuid).
   anchored user.
 
 **What `rash` does *not* provide (today).**
-- **Isolation.** A permitted command has the anchored user's full view of the
-  filesystem, network, and process table. `rash` does not contain what a command
-  can *see or touch* — only which command *names* may start.
+- **A syscall filter.** Namespaces contain what a command can see, but not
+  which kernel interfaces it can reach (seccomp is next).
 - **Protection against interpreters.** Any whitelisted program that runs
   arbitrary code (`bash`, `sh`, `python`, `env`, `find -exec`, …) defeats the
   gate entirely. Name-filtering has a ceiling; this is it.
 - **Argument policy.** A permitted `cat`/`cp`/`tee` still acts on any path the
   user can reach.
 
-`rash` is therefore a *speed bump and an audit point*, not a sandbox. The
-roadmap's endgame is process isolation (Linux namespaces + seccomp), after which
-the name-filter becomes a first hurdle rather than the whole defense.
+With namespaces in place, the name filter is a first hurdle rather than the
+whole defense. Until seccomp lands and the escape suite has been run against
+it, treat rash as an early sandbox, not an audited one.
 
 ## Hardening done so far
 
@@ -69,6 +68,21 @@ reproduction.
   (exit 153, `SIGXFSZ`); a 50-way fork stops at the process cap; `sleep &`
   children are gone after exit.
 
+**Namespaces (on by default):**
+- User, PID, mount, IPC, UTS and network namespaces. The user namespace maps
+  only the anchored uid/gid one to one, so the command is never root inside.
+- New root built on a tmpfs: read-only binds of `/usr`, `/etc` and libraries, a
+  private `/tmp`, a minimal `/dev`, a fresh `/proc`, and an optional writable
+  `workdir`. The old root is detached after `pivot_root`, and `/` is read-only.
+- `PR_SET_NO_NEW_PRIVS` before exec.
+- If the namespaces can't be created, rash fails closed (125); it never falls
+  back to running the command on the host.
+- Verified: a canary in `$HOME` is "No such file"; writes to `/usr` and `/etc`
+  fail (read-only); `/proc` shows only the sandbox's 4 processes; outbound TCP
+  gets "Network is unreachable"; a `setsid` child is gone after exit (this
+  escaped the process-group cleanup before); effective capabilities are 0;
+  AddressSanitizer and UBSan clean on the main paths.
+
 **Correctness that affects trust:**
 - **Signalled children reported correctly.** A command killed by a signal now
   exits `128 + signum` and is logged as such, instead of silently reporting
@@ -82,9 +96,10 @@ These are known and tracked; do not deploy `rash` where they matter.
 
 - **No isolation** — interpreters and argument abuse bypass the gate (see threat
   model). *This is the headline gap.*
-- **Process-group escape** — limits and the timeout apply to the command's
-  process group. A child that calls `setsid` (or `setpgid`) leaves the group and
-  outlives both the timeout and the cleanup kill. Fix: PID namespace (next).
+- **No seccomp filter yet** — the full user-namespace syscall surface is open
+  to the command. Next milestone.
+- **Inside the sandbox, the workdir is fair game** — the name filter still
+  doesn't stop an interpreter or a permitted `rm` from acting on it.
 - **Environment value passthrough** — the `env` allowlist forwards caller-set
   *values*; a dangerous entry (e.g. `LD_PRELOAD`, `BASH_ENV`) can influence a
   whitelisted interpreter. Deferred: a reliable generic denylist isn't feasible;
