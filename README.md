@@ -171,7 +171,7 @@ itself exits with one of those values is indistinguishable from `rash`'s.
 - **Audit-log line injection.** A crafted (denied) command name containing a
   newline can forge an extra log line.
 
-These are tracked and being worked through; the endgame is real isolation, at
+These are tracked and being worked through; the endgame is namespaces plus seccomp, at
 which point the name-filter is just a first hurdle. See [SECURITY.md](SECURITY.md).
 
 ## License
