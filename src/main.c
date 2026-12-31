@@ -13,6 +13,7 @@
 #include "security.h"
 #include "logging.h"
 #include "isolate.h"
+#include "filter.h"
 #include <sys/prctl.h>
 
 // default stack size = 8MB
@@ -55,6 +56,10 @@ int rashproc(void *arg)
         perror("rash: could not apply limits");
         exit(RASH_EXIT_FAILURE);
     }
+
+    // last: the filter also blocks calls rash itself needed for setup (mount, sethostname)
+    if (rash_config->sandbox && rash_config->seccomp && install_syscall_filter() < 0)
+        exit(RASH_EXIT_FAILURE);
 
     environ = NULL;
     setenvforchild(rash_config->env_count, rash_config->env_names, rash_config->env_values);

@@ -31,6 +31,7 @@ typedef struct Configuration {
 
     // [sandbox]
     bool sandbox;  // user/PID/mount/IPC/UTS namespaces with a read-only root (default on)
+    bool seccomp;  // syscall filter on top of the namespaces (default on)
     bool network;  // keep the host network (default off: new, empty net namespace)
     char *workdir; // absolute path bound read-write into the sandbox (optional)
 } conf;

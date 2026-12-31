@@ -171,6 +171,7 @@ bool _rashconf_pop_sandbox(conf *config, toml_result_t result)
 {
     config->sandbox = true;
     config->network = false;
+    config->seccomp = true;
     config->workdir = NULL;
 
     toml_datum_t sb = toml_get(result.toptab, "sandbox");
@@ -182,6 +183,7 @@ bool _rashconf_pop_sandbox(conf *config, toml_result_t result)
     bool bad = false;
     config->sandbox = _rashconf_bool(sb, "enabled", true, &bad);
     config->network = _rashconf_bool(sb, "network", false, &bad);
+    config->seccomp = _rashconf_bool(sb, "seccomp", true, &bad);
 
     toml_datum_t wd = toml_get(sb, "workdir");
     if (wd.type == TOML_STRING)
@@ -243,7 +245,7 @@ conf parse_config(char *configfilepath)
     if (!_rashconf_pop_sandbox(&rash_config, result))
     {
         rash_config.parse_success = false;
-        strcpy(rash_config.parser_feedback, "[sandbox] needs booleans enabled/network and an absolute workdir");
+        strcpy(rash_config.parser_feedback, "[sandbox] needs booleans enabled/network/seccomp and an absolute workdir");
     }
 
     toml_free(result);
