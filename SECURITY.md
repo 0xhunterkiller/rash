@@ -17,17 +17,16 @@ It runs as that same user and holds no privilege of its own (it is not setuid).
   anchored user.
 
 **What `rash` does *not* provide (today).**
-- **A syscall filter.** Namespaces contain what a command can see, but not
-  which kernel interfaces it can reach (seccomp is next).
+- **Kernel hardening.** A kernel bug reachable through an allowed syscall
+  still escapes; the filter shrinks that surface, it doesn't remove it.
 - **Protection against interpreters.** Any whitelisted program that runs
   arbitrary code (`bash`, `sh`, `python`, `env`, `find -exec`, …) defeats the
   gate entirely. Name-filtering has a ceiling; this is it.
 - **Argument policy.** A permitted `cat`/`cp`/`tee` still acts on any path the
   user can reach.
 
-With namespaces in place, the name filter is a first hurdle rather than the
-whole defense. Until seccomp lands and the escape suite has been run against
-it, treat rash as an early sandbox, not an audited one.
+With namespaces and seccomp in place, the name filter is a first hurdle rather
+than the whole defense. Treat rash as an early sandbox, not an audited one.
 
 ## Hardening done so far
 
@@ -83,6 +82,16 @@ reproduction.
   escaped the process-group cleanup before); effective capabilities are 0;
   AddressSanitizer and UBSan clean on the main paths.
 
+**Syscall filter (on by default):**
+- seccomp-BPF, installed last before exec, after `no_new_privs`. Wrong
+  architecture and x32 calls kill the process; denied calls return `EPERM`.
+- `clone3` returns `ENOSYS` (its flags live in memory BPF can't read), so libc
+  falls back to `clone`, whose namespace flags are checked.
+- Verified, namespaces alone vs. namespaces + filter: nested `unshare(NEWUSER)`,
+  `clone(NEWNS)` and `io_uring_setup` went from **allowed** to blocked;
+  `keyctl`, `bpf` and `TIOCSTI` went from failing for incidental reasons to an
+  explicit `EPERM`. `fork`, `sh`, `python3` and subprocesses still work.
+
 **Correctness that affects trust:**
 - **Signalled children reported correctly.** A command killed by a signal now
   exits `128 + signum` and is logged as such, instead of silently reporting
@@ -96,8 +105,8 @@ These are known and tracked; do not deploy `rash` where they matter.
 
 - **No isolation** — interpreters and argument abuse bypass the gate (see threat
   model). *This is the headline gap.*
-- **No seccomp filter yet** — the full user-namespace syscall surface is open
-  to the command. Next milestone.
+- **Denylist, not allowlist** — the seccomp filter blocks known-dangerous
+  syscalls; anything new or unlisted is allowed.
 - **Inside the sandbox, the workdir is fair game** — the name filter still
   doesn't stop an interpreter or a permitted `rm` from acting on it.
 - **Environment value passthrough** — the `env` allowlist forwards caller-set

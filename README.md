@@ -9,9 +9,8 @@ meant as a narrow gate for constraining *which* commands a caller (for example a
 automation account or an agent) may launch on a box.
 
 > **Status: early / hardening in progress.** `rash` filters the command name,
-> then runs the command in Linux namespaces with a read-only root, no network
-> and resource limits. A seccomp filter is the next milestone, and it has not
-> been audited. See [Limitations](#limitations) and [SECURITY.md](SECURITY.md)
+> then runs the command in Linux namespaces with a read-only root, no network,
+> a seccomp syscall filter and resource limits. It has not been audited. See [Limitations](#limitations) and [SECURITY.md](SECURITY.md)
 > before relying on it.
 
 ## What it does
@@ -33,6 +32,12 @@ automation account or an agent) may launch on a box.
   `workdir`. Home directories and everything else are not there. It has no
   network, can't see or signal host processes, and anything it starts dies with
   it. `no_new_privs` is set, so setuid binaries can't raise privilege.
+- **Syscall filter (on by default).** A seccomp denylist returns `EPERM` for
+  calls that would reconfigure or leave the sandbox (`mount`, `unshare`,
+  `setns`, `clone` with namespace flags), inspect other processes (`ptrace`,
+  `process_vm_*`), or are common kernel-exploit entry points (`io_uring`,
+  `bpf`, `userfaultfd`, `keyctl`, `perf_event_open`), plus module loading,
+  reboot, clock changes and terminal injection (`TIOCSTI`).
 - **Audit log.** Every run and every denial is timestamped and appended to a
   log opened `O_NOFOLLOW | O_CLOEXEC` (symlink-safe, not inherited by the child).
 - **Meaningful exit codes.** `rash`'s own failures are distinguishable from the
@@ -90,6 +95,7 @@ file_size_mb = 100                 # RLIMIT_FSIZE (largest file the command may 
 [sandbox]                          # optional; these are the defaults
 enabled = true                     # false runs the command on the host (not recommended)
 network = false                    # true keeps the host network
+seccomp = true                     # false drops the syscall filter (namespaces stay)
 # workdir = "/srv/agent"           # absolute path, bound read-write; also the starting cwd
                                    # (without it the command starts in a private /tmp)
 ```
@@ -156,9 +162,9 @@ itself exits with one of those values is indistinguishable from `rash`'s.
 - **Arguments are not constrained.** A permitted `cat` reads any file the user
   can read; a permitted `tee` writes anywhere it can. The gate checks the verb,
   never the object.
-- **No syscall filter yet.** The namespaces limit what the command can see,
-  but it can still make any syscall the kernel allows in a user namespace,
-  which is a large kernel attack surface. seccomp is the next milestone.
+- **The syscall filter is a denylist.** It blocks known-dangerous calls, not
+  everything unneeded; a new kernel interface is allowed until it is added.
+  x86_64 and aarch64 only.
 - **Commands must live in the read-only paths.** Only `/usr`, `/bin`, `/sbin`,
   `/lib*` and `/etc` (plus `workdir`) exist in the sandbox, so a whitelisted
   binary elsewhere (e.g. under `/opt` or `/home`) is "not found" (127).
@@ -171,8 +177,8 @@ itself exits with one of those values is indistinguishable from `rash`'s.
 - **Audit-log line injection.** A crafted (denied) command name containing a
   newline can forge an extra log line.
 
-These are tracked and being worked through; the endgame is namespaces plus seccomp, at
-which point the name-filter is just a first hurdle. See [SECURITY.md](SECURITY.md).
+These are tracked and being worked through; namespaces and seccomp are in, so at
+this point the name filter is just a first hurdle. See [SECURITY.md](SECURITY.md).
 
 ## License
 
