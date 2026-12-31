@@ -180,6 +180,20 @@ itself exits with one of those values is indistinguishable from `rash`'s.
 These are tracked and being worked through; namespaces and seccomp are in, so at
 this point the name filter is just a first hurdle. See [SECURITY.md](SECURITY.md).
 
+## Escape suite
+
+[`tests/escape`](tests/escape) runs 23 escape attempts (files, processes,
+resources, network, kernel surface) against each layer, using a whitelisted
+`python3`. Escapes that worked:
+
+| name filter only | + limits | + namespaces | + seccomp |
+|---|---|---|---|
+| 20 / 23 | 15 / 23 | 4 / 23 | 1 / 23 |
+
+The one that works at every layer is running an unlisted binary through the
+allowed interpreter. That's by design: isolation bounds what it can reach. See
+[the full table and what it means](tests/escape/README.md).
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

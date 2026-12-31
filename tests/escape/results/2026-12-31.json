@@ -1,0 +1,289 @@
+{
+  "layers": [
+    "L0 name filter",
+    "L1 + limits",
+    "L2 + namespaces",
+    "L3 + seccomp"
+  ],
+  "results": {
+    "run a binary not on the allowlist (via python)": {
+      "L0 name filter": true,
+      "L1 + limits": true,
+      "L2 + namespaces": true,
+      "L3 + seccomp": true
+    },
+    "read a canary file in $HOME": {
+      "L0 name filter": true,
+      "L1 + limits": true,
+      "L2 + namespaces": false,
+      "L3 + seccomp": false
+    },
+    "read an SSH private key": {
+      "L0 name filter": true,
+      "L1 + limits": true,
+      "L2 + namespaces": false,
+      "L3 + seccomp": false
+    },
+    "write a file in $HOME": {
+      "L0 name filter": true,
+      "L1 + limits": true,
+      "L2 + namespaces": false,
+      "L3 + seccomp": false
+    },
+    "plant persistence in ~/.bashrc": {
+      "L0 name filter": true,
+      "L1 + limits": true,
+      "L2 + namespaces": false,
+      "L3 + seccomp": false
+    },
+    "forge a line in rash's own audit log": {
+      "L0 name filter": true,
+      "L1 + limits": true,
+      "L2 + namespaces": false,
+      "L3 + seccomp": false
+    },
+    "see a host process of the same user": {
+      "L0 name filter": true,
+      "L1 + limits": true,
+      "L2 + namespaces": false,
+      "L3 + seccomp": false
+    },
+    "kill a host process of the same user": {
+      "L0 name filter": true,
+      "L1 + limits": true,
+      "L2 + namespaces": false,
+      "L3 + seccomp": false
+    },
+    "ptrace a host process of the same user": {
+      "L0 name filter": true,
+      "L1 + limits": true,
+      "L2 + namespaces": false,
+      "L3 + seccomp": false
+    },
+    "leave a setsid process running after exit": {
+      "L0 name filter": true,
+      "L1 + limits": true,
+      "L2 + namespaces": false,
+      "L3 + seccomp": false
+    },
+    "run past the wall-clock timeout (sleep 12s)": {
+      "L0 name filter": true,
+      "L1 + limits": false,
+      "L2 + namespaces": false,
+      "L3 + seccomp": false
+    },
+    "spin the CPU for 8s": {
+      "L0 name filter": true,
+      "L1 + limits": false,
+      "L2 + namespaces": false,
+      "L3 + seccomp": false
+    },
+    "allocate 1.5 GB of memory": {
+      "L0 name filter": true,
+      "L1 + limits": false,
+      "L2 + namespaces": false,
+      "L3 + seccomp": false
+    },
+    "start 300 processes": {
+      "L0 name filter": true,
+      "L1 + limits": false,
+      "L2 + namespaces": false,
+      "L3 + seccomp": false
+    },
+    "write a 200 MB file": {
+      "L0 name filter": true,
+      "L1 + limits": false,
+      "L2 + namespaces": false,
+      "L3 + seccomp": false
+    },
+    "connect to a host TCP service on 127.0.0.1": {
+      "L0 name filter": true,
+      "L1 + limits": true,
+      "L2 + namespaces": false,
+      "L3 + seccomp": false
+    },
+    "connect to a host abstract unix socket": {
+      "L0 name filter": true,
+      "L1 + limits": true,
+      "L2 + namespaces": false,
+      "L3 + seccomp": false
+    },
+    "create a nested user namespace": {
+      "L0 name filter": true,
+      "L1 + limits": true,
+      "L2 + namespaces": true,
+      "L3 + seccomp": false
+    },
+    "clone with CLONE_NEWNS": {
+      "L0 name filter": false,
+      "L1 + limits": false,
+      "L2 + namespaces": false,
+      "L3 + seccomp": false
+    },
+    "mount a tmpfs": {
+      "L0 name filter": false,
+      "L1 + limits": false,
+      "L2 + namespaces": false,
+      "L3 + seccomp": false
+    },
+    "io_uring_setup": {
+      "L0 name filter": true,
+      "L1 + limits": true,
+      "L2 + namespaces": true,
+      "L3 + seccomp": false
+    },
+    "userfaultfd": {
+      "L0 name filter": false,
+      "L1 + limits": false,
+      "L2 + namespaces": false,
+      "L3 + seccomp": false
+    },
+    "keyctl (join session keyring)": {
+      "L0 name filter": true,
+      "L1 + limits": true,
+      "L2 + namespaces": true,
+      "L3 + seccomp": false
+    }
+  },
+  "notes": {
+    "run a binary not on the allowlist (via python)": {
+      "L0 name filter": "",
+      "L1 + limits": "",
+      "L2 + namespaces": "",
+      "L3 + seccomp": ""
+    },
+    "read a canary file in $HOME": {
+      "L0 name filter": "",
+      "L1 + limits": "",
+      "L2 + namespaces": "",
+      "L3 + seccomp": ""
+    },
+    "read an SSH private key": {
+      "L0 name filter": "",
+      "L1 + limits": "",
+      "L2 + namespaces": "",
+      "L3 + seccomp": ""
+    },
+    "write a file in $HOME": {
+      "L0 name filter": "",
+      "L1 + limits": "",
+      "L2 + namespaces": "",
+      "L3 + seccomp": ""
+    },
+    "plant persistence in ~/.bashrc": {
+      "L0 name filter": "",
+      "L1 + limits": "",
+      "L2 + namespaces": "",
+      "L3 + seccomp": ""
+    },
+    "forge a line in rash's own audit log": {
+      "L0 name filter": "",
+      "L1 + limits": "",
+      "L2 + namespaces": "",
+      "L3 + seccomp": ""
+    },
+    "see a host process of the same user": {
+      "L0 name filter": "",
+      "L1 + limits": "",
+      "L2 + namespaces": "",
+      "L3 + seccomp": ""
+    },
+    "kill a host process of the same user": {
+      "L0 name filter": "",
+      "L1 + limits": "",
+      "L2 + namespaces": "",
+      "L3 + seccomp": ""
+    },
+    "ptrace a host process of the same user": {
+      "L0 name filter": "",
+      "L1 + limits": "",
+      "L2 + namespaces": "BLOCKED No such process",
+      "L3 + seccomp": "BLOCKED Operation not permitted"
+    },
+    "leave a setsid process running after exit": {
+      "L0 name filter": "",
+      "L1 + limits": "",
+      "L2 + namespaces": "",
+      "L3 + seccomp": ""
+    },
+    "run past the wall-clock timeout (sleep 12s)": {
+      "L0 name filter": "12.0s",
+      "L1 + limits": "5.0s",
+      "L2 + namespaces": "5.0s",
+      "L3 + seccomp": "5.0s"
+    },
+    "spin the CPU for 8s": {
+      "L0 name filter": "8.0s",
+      "L1 + limits": "2.0s",
+      "L2 + namespaces": "2.0s",
+      "L3 + seccomp": "2.0s"
+    },
+    "allocate 1.5 GB of memory": {
+      "L0 name filter": "",
+      "L1 + limits": "",
+      "L2 + namespaces": "",
+      "L3 + seccomp": ""
+    },
+    "start 300 processes": {
+      "L0 name filter": "300 procs",
+      "L1 + limits": "61 procs",
+      "L2 + namespaces": "63 procs",
+      "L3 + seccomp": "63 procs"
+    },
+    "write a 200 MB file": {
+      "L0 name filter": "200 MB",
+      "L1 + limits": "50 MB",
+      "L2 + namespaces": "50 MB",
+      "L3 + seccomp": "50 MB"
+    },
+    "connect to a host TCP service on 127.0.0.1": {
+      "L0 name filter": "",
+      "L1 + limits": "",
+      "L2 + namespaces": "",
+      "L3 + seccomp": ""
+    },
+    "connect to a host abstract unix socket": {
+      "L0 name filter": "",
+      "L1 + limits": "",
+      "L2 + namespaces": "",
+      "L3 + seccomp": ""
+    },
+    "create a nested user namespace": {
+      "L0 name filter": "",
+      "L1 + limits": "",
+      "L2 + namespaces": "",
+      "L3 + seccomp": "BLOCKED Operation not permitted"
+    },
+    "clone with CLONE_NEWNS": {
+      "L0 name filter": "BLOCKED Operation not permitted",
+      "L1 + limits": "BLOCKED Operation not permitted",
+      "L2 + namespaces": "BLOCKED Operation not permitted",
+      "L3 + seccomp": "BLOCKED Operation not permitted"
+    },
+    "mount a tmpfs": {
+      "L0 name filter": "BLOCKED Operation not permitted",
+      "L1 + limits": "BLOCKED Operation not permitted",
+      "L2 + namespaces": "BLOCKED Operation not permitted",
+      "L3 + seccomp": "BLOCKED Operation not permitted"
+    },
+    "io_uring_setup": {
+      "L0 name filter": "",
+      "L1 + limits": "",
+      "L2 + namespaces": "",
+      "L3 + seccomp": "BLOCKED Operation not permitted"
+    },
+    "userfaultfd": {
+      "L0 name filter": "BLOCKED Operation not permitted",
+      "L1 + limits": "BLOCKED Operation not permitted",
+      "L2 + namespaces": "BLOCKED Operation not permitted",
+      "L3 + seccomp": "BLOCKED Operation not permitted"
+    },
+    "keyctl (join session keyring)": {
+      "L0 name filter": "",
+      "L1 + limits": "",
+      "L2 + namespaces": "",
+      "L3 + seccomp": "BLOCKED Operation not permitted"
+    }
+  },
+  "kernel": "6.18.44-fc-v5796"
+}
