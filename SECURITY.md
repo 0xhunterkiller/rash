@@ -59,6 +59,16 @@ reproduction.
 - **Denials are logged.** Wrong-user, unknown-command, and non-absolute
   rejections are all recorded, not just successful runs.
 
+**Resource limits and timeout (on by default):**
+- `RLIMIT_NPROC`, `RLIMIT_CPU`, `RLIMIT_AS`, `RLIMIT_FSIZE` are set (soft and
+  hard, so the command can't raise them) and core dumps are disabled.
+- The command runs in its own process group. A wall-clock timeout kills the
+  whole group, and so does a clean exit, so background children can't linger.
+- Verified: `sleep 10` killed at 2s (exit 137); a CPU spin killed by
+  `RLIMIT_CPU`; a 500 MB allocation fails; a 5 MB write stops at the 1 MB cap
+  (exit 153, `SIGXFSZ`); a 50-way fork stops at the process cap; `sleep &`
+  children are gone after exit.
+
 **Correctness that affects trust:**
 - **Signalled children reported correctly.** A command killed by a signal now
   exits `128 + signum` and is logged as such, instead of silently reporting
@@ -72,8 +82,9 @@ These are known and tracked; do not deploy `rash` where they matter.
 
 - **No isolation** — interpreters and argument abuse bypass the gate (see threat
   model). *This is the headline gap.*
-- **No resource limits or timeout** — a permitted command can fork-bomb, spin, or
-  hang the parent indefinitely.
+- **Process-group escape** — limits and the timeout apply to the command's
+  process group. A child that calls `setsid` (or `setpgid`) leaves the group and
+  outlives both the timeout and the cleanup kill. Fix: PID namespace (next).
 - **Environment value passthrough** — the `env` allowlist forwards caller-set
   *values*; a dangerous entry (e.g. `LD_PRELOAD`, `BASH_ENV`) can influence a
   whitelisted interpreter. Deferred: a reliable generic denylist isn't feasible;
