@@ -8,11 +8,10 @@ the command as one fixed non-root user, and appends an audit line to a log. It i
 meant as a narrow gate for constraining *which* commands a caller (for example an
 automation account or an agent) may launch on a box.
 
-> **Status: early / hardening in progress.** `rash` today filters the command
-> *name*. It does **not** yet isolate what a permitted command can see or touch,
-> so it is **not** a sandbox. See [Limitations](#limitations) and
-> [SECURITY.md](SECURITY.md) before relying on it for anything. Process isolation
-> (namespaces + seccomp) is the next milestone.
+> **Status: early / hardening in progress.** `rash` filters the command name,
+> then runs the command in Linux namespaces with a read-only root, no network,
+> a seccomp syscall filter and resource limits. It has not been audited. See [Limitations](#limitations) and [SECURITY.md](SECURITY.md)
+> before relying on it.
 
 ## What it does
 
@@ -27,6 +26,18 @@ automation account or an agent) may launch on a box.
 - **Explicit binary resolution.** With `syspath` set, the command is looked up on
   that trusted `PATH`. With `syspath` unset, only **absolute-path** commands run
   (a bare name is refused, so nothing resolves against the caller's cwd).
+- **Sandbox (on by default).** The command runs in new user, PID, mount, IPC,
+  UTS and network namespaces. It sees a read-only `/usr`, `/etc` and libraries,
+  a private `/tmp`, a minimal `/dev`, its own `/proc`, and one writable
+  `workdir`. Home directories and everything else are not there. It has no
+  network, can't see or signal host processes, and anything it starts dies with
+  it. `no_new_privs` is set, so setuid binaries can't raise privilege.
+- **Syscall filter (on by default).** A seccomp denylist returns `EPERM` for
+  calls that would reconfigure or leave the sandbox (`mount`, `unshare`,
+  `setns`, `clone` with namespace flags), inspect other processes (`ptrace`,
+  `process_vm_*`), or are common kernel-exploit entry points (`io_uring`,
+  `bpf`, `userfaultfd`, `keyctl`, `perf_event_open`), plus module loading,
+  reboot, clock changes and terminal injection (`TIOCSTI`).
 - **Audit log.** Every run and every denial is timestamped and appended to a
   log opened `O_NOFOLLOW | O_CLOEXEC` (symlink-safe, not inherited by the child).
 - **Meaningful exit codes.** `rash`'s own failures are distinguishable from the
@@ -80,7 +91,32 @@ max_procs = 64                     # RLIMIT_NPROC (counts all of sysuser's proce
 cpu_seconds = 30                   # RLIMIT_CPU
 memory_mb = 1024                   # RLIMIT_AS
 file_size_mb = 100                 # RLIMIT_FSIZE (largest file the command may write)
+
+[sandbox]                          # optional; these are the defaults
+enabled = true                     # false runs the command on the host (not recommended)
+network = false                    # true keeps the host network
+seccomp = true                     # false drops the syscall filter (namespaces stay)
+# workdir = "/srv/agent"           # absolute path, bound read-write; also the starting cwd
+                                   # (without it the command starts in a private /tmp)
 ```
+
+### Hosts that restrict user namespaces
+
+The sandbox needs unprivileged user namespaces. Ubuntu 23.10+ restricts them
+through AppArmor (`kernel.apparmor_restrict_unprivileged_userns=1`), and rash
+then refuses to run (exit 125) rather than running unsandboxed. Allow it for
+rash alone with `/etc/apparmor.d/rash`:
+
+```
+abi <abi/4.0>,
+include <tunables/global>
+
+profile rash /usr/local/bin/rash flags=(unconfined) {
+  userns,
+}
+```
+
+then `sudo apparmor_parser -r /etc/apparmor.d/rash`.
 
 Notes:
 - If every whitelist entry is an absolute path and `syspath` is omitted, `rash`
@@ -126,19 +162,23 @@ itself exits with one of those values is indistinguishable from `rash`'s.
 - **Arguments are not constrained.** A permitted `cat` reads any file the user
   can read; a permitted `tee` writes anywhere it can. The gate checks the verb,
   never the object.
-- **No isolation yet.** No namespaces or seccomp — a permitted command has the
-  user's full view of the filesystem, network, and processes.
-- **Limits stop at the process group.** Resource limits and a timeout are on by
-  default, and anything left in the command's process group is killed when it
-  exits. A child that calls `setsid` leaves the group and survives; the PID
-  namespace milestone closes this.
+- **The syscall filter is a denylist.** It blocks known-dangerous calls, not
+  everything unneeded; a new kernel interface is allowed until it is added.
+  x86_64 and aarch64 only.
+- **Commands must live in the read-only paths.** Only `/usr`, `/bin`, `/sbin`,
+  `/lib*` and `/etc` (plus `workdir`) exist in the sandbox, so a whitelisted
+  binary elsewhere (e.g. under `/opt` or `/home`) is "not found" (127).
+- **The workdir is fully exposed.** Interpreters and argument abuse still work
+  *inside* the sandbox, against whatever is in `workdir`.
+- **`RLIMIT_NPROC` is per user.** It counts all of `sysuser`'s processes, not
+  just this command's.
 - **Environment values pass through.** `env` forwards caller-set *values*; a
   bad entry can influence a whitelisted interpreter.
 - **Audit-log line injection.** A crafted (denied) command name containing a
   newline can forge an extra log line.
 
-These are tracked and being worked through; the endgame is real isolation, at
-which point the name-filter is just a first hurdle. See [SECURITY.md](SECURITY.md).
+These are tracked and being worked through; namespaces and seccomp are in, so at
+this point the name filter is just a first hurdle. See [SECURITY.md](SECURITY.md).
 
 ## License
 

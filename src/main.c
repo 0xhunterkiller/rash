@@ -12,6 +12,9 @@
 #include "config.h"
 #include "security.h"
 #include "logging.h"
+#include "isolate.h"
+#include "filter.h"
+#include <sys/prctl.h>
 
 // default stack size = 8MB
 #define CONTAINER_STACK_SIZE (1024 * 1024 * 8)
@@ -19,9 +22,33 @@
 
 extern char **environ;
 
+// handed to the child through clone()
+struct child_args
+{
+    conf *config;
+    int sync_fd; // read end: the parent writes one byte once our id maps exist
+};
+
 int rashproc(void *arg)
 {
-    conf *rash_config = (conf *)arg;
+    struct child_args *ca = (struct child_args *)arg;
+    conf *rash_config = ca->config;
+
+    // wait for the parent to map our uid/gid before touching mounts
+    char go;
+    if (read(ca->sync_fd, &go, 1) != 1)
+        exit(RASH_EXIT_FAILURE);
+    close(ca->sync_fd);
+
+    if (sandbox_enter(rash_config) < 0)
+        exit(RASH_EXIT_FAILURE);
+
+    // setuid binaries can't raise privilege from here on (also required for seccomp)
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) < 0)
+    {
+        perror("rash: no_new_privs");
+        exit(RASH_EXIT_FAILURE);
+    }
 
     // own process group, so a timeout can kill the command and everything it forked
     if (setpgid(0, 0) < 0 || apply_limits(rash_config) < 0)
@@ -29,6 +56,10 @@ int rashproc(void *arg)
         perror("rash: could not apply limits");
         exit(RASH_EXIT_FAILURE);
     }
+
+    // last: the filter also blocks calls rash itself needed for setup (mount, sethostname)
+    if (rash_config->sandbox && rash_config->seccomp && install_syscall_filter() < 0)
+        exit(RASH_EXIT_FAILURE);
 
     environ = NULL;
     setenvforchild(rash_config->env_count, rash_config->env_names, rash_config->env_values);
@@ -149,14 +180,38 @@ int main(int argc, char *argv[])
     if (c_stack == NULL)
         goto clear_all;
 
-    pid_t childpid = clone(rashproc, c_stack + CONTAINER_STACK_SIZE, SIGCHLD, (void *)&rash_config);
+    int sync[2];
+    if (pipe2(sync, O_CLOEXEC) < 0)
+        goto clear_all;
+    struct child_args ca = {.config = &rash_config, .sync_fd = sync[0]};
+
+    pid_t childpid = clone(rashproc, c_stack + CONTAINER_STACK_SIZE,
+                           SIGCHLD | sandbox_clone_flags(&rash_config), (void *)&ca);
+    close(sync[0]);
 
     if (childpid == -1)
     {
-        write_log(log, "failed to clone a new process");
-        perror("rash");
+        // fail closed: never fall back to running the command unsandboxed
+        write_log(log, "failed to create the sandbox (clone): %s", strerror(errno));
+        perror("rash: could not create the sandbox");
+        if (errno == EPERM || errno == ENOSPC)
+            fprintf(stderr, "rash: unprivileged user namespaces may be disabled or restricted on this host (see README)\n");
+        close(sync[1]);
         goto clear_all;
     }
+
+    if (rash_config.sandbox && sandbox_write_id_maps(childpid) < 0)
+    {
+        write_log(log, "failed to write sandbox id maps");
+        perror("rash: id maps");
+        kill(childpid, SIGKILL);
+        waitpid(childpid, &status, 0);
+        close(sync[1]);
+        goto clear_all;
+    }
+    if (write(sync[1], "1", 1) != 1)
+        perror("rash: sync");
+    close(sync[1]);
 
     // also set the group from the parent side, so a kill can't race the child's setpgid
     setpgid(childpid, childpid);

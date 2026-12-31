@@ -28,6 +28,12 @@ typedef struct Configuration {
     long cpu_seconds;     // RLIMIT_CPU
     long memory_mb;       // RLIMIT_AS
     long file_size_mb;    // RLIMIT_FSIZE
+
+    // [sandbox]
+    bool sandbox;  // user/PID/mount/IPC/UTS namespaces with a read-only root (default on)
+    bool seccomp;  // syscall filter on top of the namespaces (default on)
+    bool network;  // keep the host network (default off: new, empty net namespace)
+    char *workdir; // absolute path bound read-write into the sandbox (optional)
 } conf;
 
 conf parse_config(char *configfilepath);

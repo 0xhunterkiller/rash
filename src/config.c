@@ -153,6 +153,52 @@ bool _rashconf_pop_limits(conf *config, toml_result_t result)
     return !bad;
 }
 
+static bool _rashconf_bool(toml_datum_t table, const char *key, bool fallback, bool *bad)
+{
+    toml_datum_t v = toml_get(table, key);
+    if (v.type == TOML_UNKNOWN)
+        return fallback;
+    if (v.type != TOML_BOOLEAN)
+    {
+        *bad = true;
+        return fallback;
+    }
+    return v.u.boolean;
+}
+
+// Defaults are on (fail safe): no [sandbox] table means full isolation, no network.
+bool _rashconf_pop_sandbox(conf *config, toml_result_t result)
+{
+    config->sandbox = true;
+    config->network = false;
+    config->seccomp = true;
+    config->workdir = NULL;
+
+    toml_datum_t sb = toml_get(result.toptab, "sandbox");
+    if (sb.type == TOML_UNKNOWN)
+        return true;
+    if (sb.type != TOML_TABLE)
+        return false;
+
+    bool bad = false;
+    config->sandbox = _rashconf_bool(sb, "enabled", true, &bad);
+    config->network = _rashconf_bool(sb, "network", false, &bad);
+    config->seccomp = _rashconf_bool(sb, "seccomp", true, &bad);
+
+    toml_datum_t wd = toml_get(sb, "workdir");
+    if (wd.type == TOML_STRING)
+    {
+        if (wd.u.s[0] != '/' || strstr(wd.u.s, "..") != NULL)
+            return false;
+        config->workdir = strdup(wd.u.s);
+    }
+    else if (wd.type != TOML_UNKNOWN)
+    {
+        return false;
+    }
+    return !bad;
+}
+
 conf parse_config(char *configfilepath)
 {
     conf rash_config = {0};
@@ -195,6 +241,13 @@ conf parse_config(char *configfilepath)
         strcpy(rash_config.parser_feedback, "[limits] must be a table of non-negative integers");
     }
 
+    // Get Sandbox
+    if (!_rashconf_pop_sandbox(&rash_config, result))
+    {
+        rash_config.parse_success = false;
+        strcpy(rash_config.parser_feedback, "[sandbox] needs booleans enabled/network/seccomp and an absolute workdir");
+    }
+
     toml_free(result);
     return rash_config;
 }
@@ -215,6 +268,8 @@ void free_config(conf rash_config)
     {
         free(rash_config.logfilepath);
     }
+
+    free(rash_config.workdir);
 
 
     for (int i = 0; i < rash_config.wl_size; i++)
